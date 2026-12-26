@@ -1,0 +1,72 @@
+name: Release
+
+# Publishes one package from this monorepo to npm. Run it by hand from main
+# after bumping that package's version. Publish "shared" first when it changed,
+# because the servers depend on it.
+#
+# Uses npm trusted publishing (OIDC), so no npm token is stored anywhere. Each
+# package's npm settings must list this repository and this workflow file
+# (release.yml) as a trusted publisher.
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Package to publish
+        required: true
+        type: choice
+        options:
+          - '@spain-ai-kit/shared'
+          - '@spain-ai-kit/aemet-mcp-server'
+          - '@spain-ai-kit/boe-mcp-server'
+          - '@spain-ai-kit/catastro-mcp-server'
+          - '@spain-ai-kit/ine-mcp-server'
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx nx run @spain-ai-kit/shared:test
+      - run: npm audit --omit=dev --audit-level=high
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # lets npm verify this workflow; no token is stored
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.x
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@11
+      - run: npm ci
+      - run: npm run build
+      - name: Publish
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          set -euo pipefail
+          VERSION="$(npm pkg get version --workspace "$PACKAGE" --json | node -p "Object.values(JSON.parse(require('fs').readFileSync(0, 'utf8')))[0]")"
+          if npm view "$PACKAGE@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::$PACKAGE@$VERSION is already on npm. Bump its version first."
+            exit 1
+          fi
+          npm publish --workspace "$PACKAGE" --access public
