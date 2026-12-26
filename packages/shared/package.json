@@ -2,6 +2,11 @@
   "name": "@spain-ai-kit/shared",
   "version": "0.1.1",
   "description": "Shared utilities for spain-ai-kit",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aplaceforallmystuff/spain-ai-kit.git",
+    "directory": "packages/shared"
+  },
   "private": false,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
